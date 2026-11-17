@@ -755,11 +755,8 @@ function CompanyListScreen({ companies, onCreated }) {
         h("span", { className: "motionBtn__icon" }, h(Icon, { name: "plus", size: 18 })),
         h("span", { className: "motionBtn__label" }, "New company"))),
 
-    h("div", { className: "statRow" },
-      [["all", "Companies"], ["live", "Live"], ["setup", "In setup"], ["suspended", "Suspended"]].map(([key, label]) =>
-        h(StatTile, { key, label, value: count(key), active: filter === key && key !== "all",
-          onClick: () => setFilter(filter === key ? "all" : key) }))),
-
+    // The stat tiles that sat here showed the same counts and did the same
+    // filtering as the chips below (overnight-nov17): one is enough.
     creating && h(NewCompanyForm, {
       onCreated: (company) => { onCreated(company); toast(`${company.name} was created.`); },
       onDone: (company) => { setCreating(false); open(company); },
@@ -1666,9 +1663,13 @@ function BillingScreen() {
       h("button", { type: "button", className: "linkBtn", disabled: !rows.length, onClick: exportCsv }, "Export CSV")),
     data === undefined ? h(SkeletonFrame, null, skBillingCard())
     : data.error ? h("div", { className: "loginError", role: "alert" }, data.error)
+    // Billing, rebuilt (overnight-nov17): the month's total and what is
+    // still unpaid first; the table scrolls on its own on a phone.
     : h("div", { className: "card" },
-        h("p", { className: "muted", style: { marginTop: 0 } }, `${monthLabel(month)}. Due ${data.dueDate}.`),
-        h("table", { className: "companyTable" },
+        h("div", { className: "billSum" },
+          h("div", null, h("div", { className: "muted dashHero__label" }, `Owed for ${monthLabel(month)}`), h("div", { className: "dashHero__n" }, money(totals.owed))),
+          h("div", { className: "muted" }, `${rows.filter((c) => c.status !== "paid").length} of ${rows.length} unpaid. Due ${data.dueDate}.`)),
+        h("div", { className: "tableScroll" }, h("table", { className: "companyTable" },
           h("thead", null, h("tr", null, ["Company", "Rentals closed", "Revenue", "%", "Amount owed", "Status"].map((x) => h("th", { key: x }, x)))),
           h("tbody", null,
             rows.map((c) => h("tr", { key: c.operatorId, style: { cursor: "pointer" },
@@ -1678,7 +1679,7 @@ function BillingScreen() {
               h("td", null, money(c.owed)),
               h("td", null, h("span", { className: `pill pill--${c.status === "paid" ? "live" : "setup"}` }, c.status === "paid" ? `Paid ${c.paidOn}` : "Unpaid")))),
             rows.length > 0 && h("tr", null, h("td", null, h("b", null, "Total")), h("td", null, totals.rentals),
-              h("td", null, money(totals.revenue)), h("td", null), h("td", null, h("b", null, money(totals.owed))), h("td", null)))),
+              h("td", null, money(totals.revenue)), h("td", null), h("td", null, h("b", null, money(totals.owed))), h("td", null))))),
         !rows.length && h("p", { className: "muted" }, "No company was billed this month.")),
     h(HstSettings));
 }
@@ -1773,10 +1774,19 @@ function DashboardScreen() {
     h("div", { className: "muted", style: { fontSize: "0.85rem" } }, label),
     h("div", { style: { fontSize: "1.6rem", fontWeight: 700, margin: "4px 0" } }, value),
     sub && h("div", { className: "muted", style: { fontSize: "0.8rem" } }, sub));
+  // The dashboard, rebuilt (overnight-nov17): the one number that matters
+  // most, with its trend, first; the other figures in a row below; the
+  // trends side by side on a computer.
   return h(React.Fragment, null, title,
     h("p", { className: "muted", style: { marginTop: 0 } }, `${monthLabel(cur.month)} so far, in Newfoundland time.`),
-    h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "12px", marginBottom: "16px" } },
-      tile("fleetr revenue owed", money(cur.owed), change(d.change.owed)),
+    h("section", { className: "card dashHero", "aria-label": "fleetr revenue owed" },
+      h("div", { className: "dashHero__figure" },
+        h("div", { className: "muted dashHero__label" }, "fleetr revenue owed"),
+        h("div", { className: "dashHero__n" }, money(cur.owed)),
+        h("div", { className: "muted dashHero__sub" }, change(d.change.owed))),
+      h(MonthBars, { months: ms, value: (m) => m.owed, inner: (m) => m.collected, format: money,
+        label: "fleetr revenue by month: owed (light), collected (dark)" })),
+    h("div", { className: "dashTiles" },
       tile("Collected", money(cur.collected), `Last month: ${money(prev.collected)} of ${money(prev.owed)}`),
       tile("Outstanding", money(d.outstanding), "Unpaid on months that have ended"),
       tile("Rental revenue processed", money(cur.processed), change(d.change.processed)),
@@ -1784,11 +1794,10 @@ function DashboardScreen() {
       tile("Vehicles under management", cur.snapshot ? Number(cur.vehicles).toLocaleString("en-CA") : "Recorded daily", cur.snapshot ? change(d.change.vehicles) : "The first count is taken at 07:00 UTC"),
       tile("Active companies", cur.snapshot ? cur.activeCompanies : "Recorded daily", "Launched, not paused or suspended"),
       tile("Rentals closed", Number(cur.rentals).toLocaleString("en-CA"), `Last month: ${Number(prev.rentals || 0).toLocaleString("en-CA")}`)),
-    h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.owed, inner: (m) => m.collected, format: money,
-      label: "fleetr revenue by month: owed (light), collected (dark)" })),
-    h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.processed, format: money, label: "Rental revenue processed by month" })),
-    h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.vehicles, format: (v) => `${v} vehicles`, label: "Vehicles under management by month" })),
-    h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.rentals, format: (v) => `${v} rentals`, label: "Rentals closed by month" })));
+    h("div", { className: "dashCharts" },
+      h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.processed, format: money, label: "Rental revenue processed by month" })),
+      h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.vehicles, format: (v) => `${v} vehicles`, label: "Vehicles under management by month" })),
+      h("div", { className: "card" }, h(MonthBars, { months: ms, value: (m) => m.rentals, format: (v) => `${v} rentals`, label: "Rentals closed by month" }))));
 }
 
 // ─── Customer texts ───────────────────────────────────────────────────────────
@@ -2624,6 +2633,27 @@ button, a, [role="button"]{ -webkit-tap-highlight-color: transparent; touch-acti
 @media (prefers-reduced-motion: reduce){
   *, *::before, *::after{ animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+/* HQ lists (overnight-nov17): headings in sentence case; on a phone the
+   table keeps the company and its status, the rest folded away. */
+.companyTable th{ text-transform: none; letter-spacing: 0; font-size: 0.8125rem; }
+@media (max-width: 640px){
+  .listCard .companyTable th:nth-child(3), .listCard .companyTable td:nth-child(3),
+  .listCard .companyTable th:nth-child(4), .listCard .companyTable td:nth-child(4){ display: none; }
+  .listCard .toolbar{ flex-direction: column; align-items: stretch; }
+  .titleRow{ flex-wrap: wrap; gap: 12px; }
+}
+/* HQ billing (overnight-nov17) */
+.billSum{ display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.tableScroll{ overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.tableScroll .companyTable{ min-width: 560px; }
+/* HQ dashboard (overnight-nov17) */
+.dashHero{ display: grid; gap: 16px; }
+.dashHero__label{ font-size: 0.875rem; }
+.dashHero__n{ font-size: 2.25rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.dashHero__sub{ font-size: 0.875rem; }
+.dashTiles{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.dashCharts{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.dashCharts .card{ margin: 0; }
 /* end fleetr design system shared layer */
 `;
 const style = document.createElement("style");
