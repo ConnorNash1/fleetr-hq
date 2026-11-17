@@ -2642,6 +2642,15 @@ button, a, [role="button"]{ -webkit-tap-highlight-color: transparent; touch-acti
   .listCard .toolbar{ flex-direction: column; align-items: stretch; }
   .titleRow{ flex-wrap: wrap; gap: 12px; }
 }
+/* Every control a thumb can hit on a phone (found on staging: the menu,
+   filter chips, search, Export CSV, sort headings and text inserts were
+   16 to 38px tall). */
+@media (max-width: 767px){
+  .menuBtn, .chip, .searchBox, .primaryBtn{ height: 44px; min-height: 44px; }
+  .linkBtn, .chipBtn, .sortBtn, .crumbs a{ min-height: 44px; display: inline-flex; align-items: center; }
+  .tab{ min-height: 44px; }
+  .companyTable td > a{ display: inline-flex; align-items: center; min-height: 44px; }
+}
 /* HQ billing (overnight-nov17) */
 .billSum{ display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .tableScroll{ overflow-x: auto; -webkit-overflow-scrolling: touch; }
