@@ -2648,7 +2648,8 @@ button, a, [role="button"]{ -webkit-tap-highlight-color: transparent; touch-acti
 @media (max-width: 767px){
   .menuBtn, .chip, .searchBox, .primaryBtn{ height: 44px; min-height: 44px; }
   .linkBtn, .chipBtn, .sortBtn, .crumbs a{ min-height: 44px; display: inline-flex; align-items: center; }
-  .tab{ min-height: 44px; }
+  .tab, .loginInput{ min-height: 44px; }
+  .homeLink, .companyLink{ min-height: 44px; display: inline-flex; align-items: center; }
   .companyTable td > a{ display: inline-flex; align-items: center; min-height: 44px; }
 }
 /* HQ billing (overnight-nov17) */
