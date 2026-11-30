@@ -307,14 +307,12 @@ function skStaff() {
 }
 
 function skRevenue() {
+  const tile = (label) => h("div", { className: "card", style: { margin: 0 } },
+    h("div", { className: "muted", style: { fontSize: "0.85rem" } }, skT(label)), h("div", { style: { fontSize: "1.6rem", fontWeight: 700, margin: "4px 0" } }, skT("$0.00")));
   return h("section", { className: "detailSection" },
-    h("h2", { className: "sectionTitle" }, skT("Revenue share")),
-    h("p", { className: "muted sectionSub" }, skT("5% of vehicle rental revenue on agreements closed since 2026-10-01, 9:00:00 a.m..")),
-    h("div", { className: "saveRow" },
-      h("input", { className: "loginInput", style: { maxWidth: "120px" }, placeholder: "1 to 10", tabIndex: -1, readOnly: true }),
-      h("span", { className: "muted" }, skT("%")),
-      skB("button", "primaryBtn", "Change from now on")),
-    skTable(["%", "From", "Set by"], ["5%", "2026-10-01, 9:00:00 a.m.", "admin@fleetr.ai"], 1, { marginTop: "16px" }));
+    h("h2", { className: "sectionTitle" }, skT("Pricing plan")),
+    h("p", { className: "muted sectionSub" }, skT("5% of rental revenue, since November 1, 2026. Fees are on rental revenue before tax.")),
+    h("div", { className: "dashTiles" }, tile("Revenue so far"), tile("Fees owed"), tile("Collected by card"), tile("Left to bill")));
 }
 
 function skHst() {
@@ -900,7 +898,7 @@ const SETUP_ITEMS = {
   vehicles:              "A vehicle at the default branch",
   protection:            "Protections",
   contract:              "Contract terms",
-  revenue_share:         "Revenue share, set by fleetr",
+  revenue_share:         "Pricing plan, set by fleetr",
   listing:               "fleetr.ai listing",
   staff:                 "Staff besides the Exec",
   test_rentals_finished: "Test rentals finished",
@@ -917,7 +915,7 @@ function setupReason(item) {
     case "vehicles":          return "No vehicle with one of the company's classes at its default branch.";
     case "protection":        return list.length ? `Missing a price or decline wording: ${list.join(", ")}.` : "None added.";
     case "contract":          return "Not saved yet.";
-    case "revenue_share":     return "Not set. Set it on this company's Billing tab.";
+    case "revenue_share":     return "No plan. Set it on this company's Billing tab.";
     case "listing":           return list.length ? `Incomplete: ${list.join(", ")}.` : "No branch is listed.";
     case "staff":             return "Only the Exec so far.";
     case "test_rentals_finished": return `Still open: ${list.join(", ")}.`;
@@ -1124,12 +1122,13 @@ function CompanyStaff({ id, company, onChanged, onSetRevenueShare, onWaiting }) 
 
   const refresh = () => { setReload((n) => n + 1); onChanged(); };
 
-  // Whether the company has a revenue share: its first Exec cannot be
-  // approved until it does. undefined until known, so approving waits too.
+  // Whether the company has a pricing plan (Nov 30; a revenue share before):
+  // its first Exec cannot be approved until it does. undefined until known,
+  // so approving waits too.
   const [hasShare, setHasShare] = React.useState(undefined);
   React.useEffect(() => {
     let live = true;
-    adminRequest(`/admin/companies/${encodeURIComponent(id)}/revenue-share`).then((r) => {
+    adminRequest(`/admin/companies/${encodeURIComponent(id)}/plan`).then((r) => {
       if (live) setHasShare(r.ok ? (r.body.history || []).length > 0 : false);
     });
     return () => { live = false; };
@@ -1164,8 +1163,8 @@ function CompanyStaff({ id, company, onChanged, onSetRevenueShare, onWaiting }) 
         ? h("p", { className: "muted" }, branches.length === 0 ? "No staff yet." : "No staff yet. The first person to sign up with the join code appears here.")
         : h(React.Fragment, null,
           !hasExec && hasShare === false && staff.some((s) => s.pendingApprovalSince) && h("div", { className: "loginError", role: "status" },
-            "Set this company's revenue share before approving its first Exec. ",
-            h("button", { type: "button", className: "linkBtn", onClick: onSetRevenueShare }, "Set the revenue share")),
+            "Set this company's pricing plan before approving its first Exec. ",
+            h("button", { type: "button", className: "linkBtn", onClick: onSetRevenueShare }, "Set the plan")),
           // Waiting for approval: a card each, above the list, with what to
           // do right there. HQ approves only a company's first Exec; once it
           // has one, that Exec approves the rest from fleetr.
@@ -1179,7 +1178,7 @@ function CompanyStaff({ id, company, onChanged, onSetRevenueShare, onWaiting }) 
               h("div", { className: "waitCard__email muted" }, s.recoveryEmail || "No email")),
             h("div", { className: "waitCard__actions" },
               !hasExec && h("button", { type: "button", className: "primaryBtn", disabled: busyId !== null || !hasShare,
-                title: hasShare === false ? "Set the revenue share first" : undefined,
+                title: hasShare === false ? "Set the pricing plan first" : undefined,
                 onClick: () => act(s, true) }, busyId === s.id ? "Working\u2026" : "Approve as Exec"),
               h("button", { type: "button", className: "secondaryBtn", disabled: busyId !== null,
                 onClick: () => act(s, false) }, "Decline"))))),
@@ -1301,6 +1300,17 @@ function DeleteCompany({ id, company, onDeleted }) {
 }
 
 function CompanyDetailScreen({ id, startTab, onUpdated, onDeleted }) {
+  // Whether it has a pricing plan (Nov 30), for the warning; read again after
+  // the Billing tab changes it.
+  const [hasPlan, setHasPlan] = React.useState(undefined);
+  const [planKey, setPlanKey] = React.useState(0);
+  React.useEffect(() => {
+    let live = true;
+    adminRequest(`/admin/companies/${encodeURIComponent(id)}/plan`).then((r) => {
+      if (live) setHasPlan(r.ok ? (r.body.history || []).length > 0 : undefined);
+    });
+    return () => { live = false; };
+  }, [id, planKey]);
   // undefined while loading; { error } when the load failed.
   const [loaded,   setLoaded]   = React.useState(undefined);
   const [draft,    setDraft]    = React.useState(null);
@@ -1464,6 +1474,10 @@ function CompanyDetailScreen({ id, startTab, onUpdated, onDeleted }) {
           h(StatusBadge, { status: company.status }), h(SetupBadge, { company }),
           company.planTier && h("span", { className: "pill pill--setup" }, company.planTier)),
         h("div", { className: "muted hero__contact" }, contact || "No contact on record"))),
+    // No pricing plan (Nov 30): it pays no fees, said on every tab.
+    hasPlan === false && h("div", { className: "loginError planWarn", role: "status" },
+      "No pricing plan: this company pays no fees. ",
+      tab !== "billing" && h("button", { type: "button", className: "linkBtn", onClick: () => setTab("billing") }, "Set a plan")),
 
     h("div", { className: "tabs", role: "tablist", "aria-label": "Company" },
       TABS.map(([key, label]) => h("button", {
@@ -1506,7 +1520,7 @@ function CompanyDetailScreen({ id, startTab, onUpdated, onDeleted }) {
       featMsg && h("div", { className: "successMsg", role: "status" }, featMsg),
       featErr && h("div", { className: "loginError", role: "alert" }, featErr)),
 
-    tab === "billing" && h(RevenueShare, { id, onChanged: () => setSetupKey((n) => n + 1) }),
+    tab === "billing" && h(PricingPlan, { id, onChanged: () => { setSetupKey((n) => n + 1); setPlanKey((n) => n + 1); } }),
 
     tab === "danger" && h(DeleteCompany, { id, company, onDeleted }));
 }
@@ -1522,12 +1536,17 @@ const shortMonth = (m) => { const [y, mo] = String(m).split("-").map(Number); re
 // This month in Newfoundland, fleetr's calendar, and the one before it.
 const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/St_Johns", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
 const monthBefore = (m) => { const [y, mo] = m.split("-").map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`; };
-const percentList = (list) => (Array.isArray(list) && list.length ? list.map((x) => `${Number(x)}%`).join(", ") : "Not set");
 const BILLING_REASONS = {
-  bad_percent: "Enter a % from 1 to 10, to two decimal places at most.",
+  bad_percent: "Enter a percent above 0 and up to 100, to two decimal places at most.",
+  bad_type: "Choose a plan.",
+  bad_flat: "Enter the flat monthly fee in dollars, up to $100,000.",
+  bad_per_vehicle: "Enter the per-vehicle fee in dollars, up to $10,000.",
+  bad_minimum: "Enter the monthly minimum in dollars, up to $100,000, or leave it empty.",
+  bad_amount: "Enter every amount as a number.",
+  month_paid: "That date is in a month already marked paid. Choose a date after it.",
   month_not_ended: "That month has not ended yet. It can be marked paid once it has.",
   already_paid: "That month is already marked paid.",
-  bad_date: "Enter the date it was paid, today or earlier.",
+  bad_date: "Enter a date.",
   bad_note: "Keep the note to 500 characters.",
   number_required: "Enter fleetr's HST number to switch HST on.",
   bad_number: "Keep the HST number to 40 characters.",
@@ -1536,49 +1555,129 @@ const BILLING_REASONS = {
 };
 const billingRefusal = (r) => BILLING_REASONS[r.reason] || r.message;
 
-// A company's revenue share: the % now, a new one from now on, and every
-// one it has had. Never applies to agreements already closed.
-function RevenueShare({ id, onChanged }) {
-  const [history, setHistory] = React.useState(undefined);
-  const [draft, setDraft] = React.useState("");
+// A company's pricing plan (billing_plans.sql, Nov 30): the plan in effect,
+// a new one from its effective date, every one it has had, and this month's
+// bill as it stands. Only platform admins reach HQ; every change goes in the
+// audit log (hq_set_plan).
+const PLAN_TYPES = [
+  ["percentage", "Percentage of rental revenue"],
+  ["flat", "Flat monthly fee"],
+  ["per_vehicle", "Per vehicle per month"],
+  ["flat_plus_percentage", "Flat monthly fee plus a percentage"],
+];
+const planUses = (type) => ({
+  percent: type === "percentage" || type === "flat_plus_percentage",
+  flat: type === "flat" || type === "flat_plus_percentage",
+  perVehicle: type === "per_vehicle",
+});
+// A plan in words: "5% of rental revenue", "$200.00 a month, at least ...".
+function planWords(p) {
+  if (!p) return "No plan";
+  const pct = (n) => `${Number(n)}%`;
+  const base = p.planType === "percentage" ? `${pct(p.percent)} of rental revenue`
+    : p.planType === "flat" ? `${money(p.flatAmount)} a month`
+    : p.planType === "per_vehicle" ? `${money(p.perVehicleAmount)} per vehicle a month`
+    : `${money(p.flatAmount)} a month plus ${pct(p.percent)} of rental revenue`;
+  return Number(p.monthlyMinimum) > 0 ? `${base}, at least ${money(p.monthlyMinimum)} a month` : base;
+}
+const longDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" }) : "");
+
+function PricingPlan({ id, onChanged }) {
+  const [data, setData] = React.useState(undefined);
+  const [draft, setDraft] = React.useState(null);
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState(null);
-  const load = () => adminRequest(`/admin/companies/${encodeURIComponent(id)}/revenue-share`).then((r) => {
-    setHistory(r.ok ? r.body.history || [] : { error: r.message });
+  const load = () => adminRequest(`/admin/companies/${encodeURIComponent(id)}/plan`).then((r) => {
+    if (!r.ok) { setData({ error: r.message }); return; }
+    setData(r.body);
+    const c = r.body.current || {};
+    setDraft({
+      planType: c.planType || "percentage",
+      percent: c.percent != null ? String(Number(c.percent)) : "",
+      flatAmount: c.flatAmount != null ? String(Number(c.flatAmount)) : "",
+      perVehicleAmount: c.perVehicleAmount != null ? String(Number(c.perVehicleAmount)) : "",
+      monthlyMinimum: c.monthlyMinimum != null ? String(Number(c.monthlyMinimum)) : "",
+      effectiveFrom: r.body.today,
+    });
   });
   React.useEffect(() => { load(); }, [id]);
+  if (data === undefined) return h(SkeletonFrame, null, skRevenue());
+  if (data.error) return h("div", { className: "loginError", role: "alert" }, data.error);
+  const set = (k) => (e) => { setDraft({ ...draft, [k]: e.target.value }); setMsg(null); };
+  const uses = planUses(draft.planType);
+  const num = (v) => (String(v).trim() === "" ? null : Number(String(v).replace(/[$,%\s]/g, "")));
   const save = (e) => {
     e.preventDefault();
-    const percent = Number(draft);
-    if (!draft.trim() || !Number.isFinite(percent)) { setMsg({ ok: false, text: BILLING_REASONS.bad_percent }); return; }
+    const body = {
+      planType: draft.planType,
+      percent: uses.percent ? num(draft.percent) : null,
+      flatAmount: uses.flat ? num(draft.flatAmount) : null,
+      perVehicleAmount: uses.perVehicle ? num(draft.perVehicleAmount) : null,
+      monthlyMinimum: num(draft.monthlyMinimum),
+      effectiveFrom: draft.effectiveFrom,
+    };
+    if (Object.values(body).some((v) => typeof v === "number" && !Number.isFinite(v))) { setMsg({ ok: false, text: "Enter every amount as a number." }); return; }
     setBusy(true); setMsg(null);
-    adminRequest(`/admin/companies/${encodeURIComponent(id)}/revenue-share`, { method: "PUT", body: { percent } }).then((r) => {
+    adminRequest(`/admin/companies/${encodeURIComponent(id)}/plan`, { method: "PUT", body }).then((r) => {
       setBusy(false);
       if (!r.ok) { setMsg({ ok: false, text: billingRefusal(r) }); return; }
-      setDraft("");
-      toast(`Revenue share set to ${percent}% for agreements closing from now on.`);
+      toast(`Plan set to ${r.body.words} from ${longDay(body.effectiveFrom)}.`);
       load(); onChanged && onChanged();
     });
   };
-  if (history === undefined) return h(SkeletonFrame, null, skRevenue());
-  if (history.error) return h("div", { className: "loginError", role: "alert" }, history.error);
-  const now = history[0];
-  return h("section", { className: "detailSection" },
-    h("h2", { className: "sectionTitle" }, "Revenue share"),
-    h("p", { className: "muted sectionSub" },
-      now ? `${Number(now.percent)}% of vehicle rental revenue on agreements closed since ${new Date(now.effectiveFrom).toLocaleString("en-CA")}.`
-          : "Not set. The company cannot launch until it is."),
-    h("form", { onSubmit: save, noValidate: true, className: "saveRow" },
-      h("input", { className: "loginInput", style: { maxWidth: "120px" }, inputMode: "decimal", placeholder: "1 to 10",
-        "aria-label": "Revenue share %", value: draft, disabled: busy, onChange: (e) => { setDraft(e.target.value); setMsg(null); } }),
-      h("span", { className: "muted" }, "%"),
-      h("button", { type: "submit", className: "primaryBtn", disabled: busy || !draft.trim() }, busy ? "Saving…" : now ? "Change from now on" : "Set")),
-    msg && h("div", { className: msg.ok ? "successMsg" : "loginError", role: "status" }, msg.text),
-    history.length > 0 && h("table", { className: "companyTable", style: { marginTop: "16px" } },
-      h("thead", null, h("tr", null, h("th", null, "%"), h("th", null, "From"), h("th", null, "Set by"))),
-      h("tbody", null, history.map((x, i) => h("tr", { key: i },
-        h("td", null, `${Number(x.percent)}%`), h("td", null, new Date(x.effectiveFrom).toLocaleString("en-CA")), h("td", null, x.setBy || ""))))));
+  const cur = data.current, pv = data.preview || {};
+  const tile = (label, value, sub) => h("div", { className: "card planTile" },
+    h("div", { className: "muted planTile__label" }, label),
+    h("div", { className: "planTile__n" }, value),
+    sub && h("div", { className: "muted planTile__sub" }, sub));
+  const parts = [
+    Number(pv.percentFees) > 0 && `${money(pv.percentFees)} on revenue`,
+    Number(pv.flatFees) > 0 && `${money(pv.flatFees)} flat`,
+    Number(pv.vehicleFees) > 0 && `${money(pv.vehicleFees)} for ${pv.vehicles} vehicle${Number(pv.vehicles) === 1 ? "" : "s"}`,
+  ].filter(Boolean);
+  const field = (k, label, opts = {}) => h("div", { className: "detailField" },
+    h("label", { className: "loginLabel", htmlFor: `plan-${k}` }, label),
+    h("input", { id: `plan-${k}`, className: "loginInput", inputMode: opts.mode || "decimal", type: opts.type || "text",
+      placeholder: opts.placeholder, value: draft[k], disabled: busy, onChange: set(k) }));
+  return h(React.Fragment, null,
+    h("section", { className: "detailSection" },
+      h("h2", { className: "sectionTitle" }, "Pricing plan"),
+      cur ? h("p", { className: "muted sectionSub" }, `${planWords(cur)}, since ${longDay(cur.effectiveFrom)}. Fees are on rental revenue before tax.`)
+        : h("div", { className: "loginError", role: "status", style: { marginTop: 0, marginBottom: "14px" } },
+            "No pricing plan. This company pays no fees until it has one."),
+      h("h3", { className: "planHead" }, `${monthLabel(pv.month)} so far`),
+      h("div", { className: "dashTiles planTiles" },
+        tile("Revenue so far", money(pv.revenue), `${pv.rentals || 0} rental${Number(pv.rentals) === 1 ? "" : "s"} closed, before tax`),
+        tile("Fees owed", money(pv.feesOwed), pv.minimumApplied ? `The ${money(pv.minimum)} minimum` : parts.join(", ") || (pv.noPlan ? "No plan this month" : "None yet")),
+        tile("Collected by card", money(pv.collected), "Card application fees this month"),
+        tile("Left to bill", money(pv.toBill), `On the monthly bill, due ${longDay(billDue(pv.month))}`))),
+    h("section", { className: "detailSection" },
+      h("h2", { className: "sectionTitle" }, cur ? "Change the plan" : "Set a plan"),
+      h("p", { className: "muted sectionSub" }, "From its effective date. Rentals already closed from that date take the new percent; a month already marked paid cannot change."),
+      h("form", { onSubmit: save, noValidate: true },
+        h("div", { className: "detailGrid" },
+          h("div", { className: "detailField" },
+            h("label", { className: "loginLabel", htmlFor: "plan-type" }, "Plan"),
+            h("select", { id: "plan-type", className: "loginInput", value: draft.planType, disabled: busy, onChange: set("planType") },
+              PLAN_TYPES.map(([v, l]) => h("option", { key: v, value: v }, l)))),
+          uses.percent && field("percent", "Percent of rental revenue (%)", { placeholder: "e.g. 5" }),
+          uses.flat && field("flatAmount", "Flat monthly fee ($)", { placeholder: "e.g. 200" }),
+          uses.perVehicle && field("perVehicleAmount", "Per vehicle per month ($)", { placeholder: "e.g. 15" }),
+          field("monthlyMinimum", "Monthly minimum ($, optional)", { placeholder: "None" }),
+          field("effectiveFrom", "Effective from", { type: "date", mode: "none" })),
+        h("div", { className: "saveRow" }, h("button", { type: "submit", className: "primaryBtn", disabled: busy || !draft.effectiveFrom }, busy ? "Saving…" : "Save plan")),
+        msg && h("div", { className: msg.ok ? "successMsg" : "loginError", role: "status" }, msg.text))),
+    h("section", { className: "detailSection" },
+      h("h2", { className: "sectionTitle" }, "Plan history"),
+      data.history.length === 0 ? h("p", { className: "muted" }, "No plan yet.")
+      : h("div", { className: "tableScroll" }, h("table", { className: "companyTable" },
+          h("thead", null, h("tr", null, ["Plan", "From", "Set by", "Set on"].map((x) => h("th", { key: x }, x)))),
+          h("tbody", null, data.history.map((x) => h("tr", { key: x.id },
+            h("td", null, planWords(x)), h("td", null, longDay(x.effectiveFrom)), h("td", null, x.setBy || ""),
+            h("td", null, new Date(x.setAt).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" })))))))));
 }
+// The 15th of the month after, as billing_due_date gives it.
+const billDue = (m) => { const [y, mo] = String(m).split("-").map(Number); return y && mo ? `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, "0")}-15` : ""; };
 
 const csvCell = (v) => { const t = v == null ? "" : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
 function downloadCsv(name, rows) {
@@ -1650,8 +1749,9 @@ function BillingScreen() {
   const totals = rows.reduce((t, c) => ({ rentals: t.rentals + Number(c.rentals), revenue: t.revenue + Number(c.revenue), owed: t.owed + Number(c.owed) }),
     { rentals: 0, revenue: 0, owed: 0 });
   const exportCsv = () => downloadCsv(`fleetr-billing-${month}.csv`, [
-    ["Company", "Month", "Rentals closed", "Revenue", "Revenue share", "Amount owed", "Status", "Paid on", "Due", "Note"],
-    ...rows.map((c) => [c.company, month, c.rentals, Number(c.revenue).toFixed(2), percentList(c.percents), Number(c.owed).toFixed(2),
+    ["Company", "Month", "Rentals closed", "Revenue before tax", "Plan", "Fees owed", "Collected by card", "Amount owed", "Status", "Paid on", "Due", "Note"],
+    ...rows.map((c) => [c.company, month, c.rentals, Number(c.revenue).toFixed(2), c.bill && !c.bill.noPlan ? planWords(c.bill.plan) : "No plan",
+      Number(c.bill ? c.bill.feesOwed : 0).toFixed(2), Number(c.paidByCard || 0).toFixed(2), Number(c.owed).toFixed(2),
       c.status === "paid" ? "Paid" : "Unpaid", c.paidOn || "", c.dueDate, c.note || ""]),
   ]);
   return h(React.Fragment, null,
@@ -1670,12 +1770,13 @@ function BillingScreen() {
           h("div", null, h("div", { className: "muted dashHero__label" }, `Owed for ${monthLabel(month)}`), h("div", { className: "dashHero__n" }, money(totals.owed))),
           h("div", { className: "muted" }, `${rows.filter((c) => c.status !== "paid").length} of ${rows.length} unpaid. Due ${data.dueDate}.`)),
         h("div", { className: "tableScroll" }, h("table", { className: "companyTable" },
-          h("thead", null, h("tr", null, ["Company", "Rentals closed", "Revenue", "%", "Amount owed", "Status"].map((x) => h("th", { key: x }, x)))),
+          h("thead", null, h("tr", null, ["Company", "Rentals closed", "Revenue", "Plan", "Amount owed", "Status"].map((x) => h("th", { key: x }, x)))),
           h("tbody", null,
             rows.map((c) => h("tr", { key: c.operatorId, style: { cursor: "pointer" },
               onClick: () => { window.location.hash = `#/billing/${encodeURIComponent(c.operatorId)}/${month}`; } },
               h("td", null, h("a", { href: `#/billing/${encodeURIComponent(c.operatorId)}/${month}` }, c.company)),
-              h("td", null, c.rentals), h("td", null, money(c.revenue)), h("td", null, percentList(c.percents)),
+              h("td", null, c.rentals), h("td", null, money(c.revenue)),
+              h("td", null, c.bill && !c.bill.noPlan ? planWords(c.bill.plan) : h("span", { className: "pill pill--paused" }, "No plan")),
               h("td", null, money(c.owed)),
               h("td", null, h("span", { className: `pill pill--${c.status === "paid" ? "live" : "setup"}` }, c.status === "paid" ? `Paid ${c.paidOn}` : "Unpaid")))),
             rows.length > 0 && h("tr", null, h("td", null, h("b", null, "Total")), h("td", null, totals.rentals),
@@ -1713,7 +1814,9 @@ function BillingCompanyScreen({ id, month }) {
     h("h1", { className: "pageTitle" }, `${sm.company}, ${monthLabel(month)}`),
     h("div", { className: "card" },
       h("p", { style: { marginTop: 0 } },
-        `${sm.rentals} rental${Number(sm.rentals) === 1 ? "" : "s"} closed, ${money(sm.revenue)} revenue at ${percentList(sm.percents)}: `,
+        `${sm.rentals} rental${Number(sm.rentals) === 1 ? "" : "s"} closed, ${money(sm.revenue)} revenue before tax. `,
+        sm.bill && !sm.bill.noPlan ? `${planWords(sm.bill.plan)}: ${money(sm.bill.feesOwed)} in fees${sm.bill.minimumApplied ? " (the minimum)" : ""}, ${money(sm.paidByCard)} collected by card, `
+          : "No pricing plan: ",
         h("b", null, `${money(sm.owed)} owed`), `, due ${sm.dueDate}.`),
       Number(sm.overrides) > 0 && h("p", { className: "muted" }, `${sm.overrides} with a manual rate, flagged below.`),
       sm.status === "paid"
@@ -1733,7 +1836,7 @@ function BillingCompanyScreen({ id, month }) {
           h("thead", null, h("tr", null, ["Closed", "Reservation", "Branch", "Class", "Revenue", "%", "Owed", "Flags"].map((x) => h("th", { key: x }, x)))),
           h("tbody", null, data.agreements.map((a) => h("tr", { key: a.agreementId },
             h("td", null, a.closedOn), h("td", null, a.resCode || ""), h("td", null, a.branch || ""), h("td", null, a.vehicleClass || ""),
-            h("td", null, money(a.revenue)), h("td", null, a.percent == null ? "Not set" : `${Number(a.percent)}%`), h("td", null, money(a.owed)),
+            h("td", null, money(a.feeBase != null ? a.feeBase : a.revenue)), h("td", null, a.percent == null ? "No percent" : `${Number(a.percent)}%`), h("td", null, money(a.owed)),
             h("td", null, [
               a.override && `Manual rate (rates give ${money(a.expectedRevenue)})`,
               a.source === "rates" && "No charges saved, priced from rates",
@@ -2668,6 +2771,19 @@ button, a, [role="button"]{ -webkit-tap-highlight-color: transparent; touch-acti
 .dashTiles{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .dashCharts{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
 .dashCharts .card{ margin: 0; }
+/* The pricing plan (Nov 30). */
+.planHead{ font-size: 0.95rem; font-weight: 600; margin: 4px 0 10px; }
+.planWarn{ margin: 0 0 16px; }
+.planTile{ margin: 0; }
+.planTile__label{ font-size: 0.85rem; }
+.planTile__n{ font-size: 1.6rem; font-weight: 700; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.planTile__sub{ font-size: 0.8rem; }
+@media (max-width: 600px){
+  .planTiles{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .planTile{ padding: 14px; }
+  .planTile__n{ font-size: 1.25rem; }
+  .planTile__label{ min-height: 2.6em; }
+}
 /* end fleetr design system shared layer */
 `;
 const style = document.createElement("style");
