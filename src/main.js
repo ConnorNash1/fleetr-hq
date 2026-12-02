@@ -738,7 +738,7 @@ function CompanyListScreen({ companies, onCreated }) {
   const q = query.trim().toLowerCase();
   const shown = companies
     .filter(LIST_FILTERS.find(([k]) => k === filter)[2])
-    .filter((c) => !q || String(c.name).toLowerCase().includes(q) || String(c.planTier || "").toLowerCase().includes(q))
+    .filter((c) => !q || String(c.name).toLowerCase().includes(q) || String(c.plan || "").toLowerCase().includes(q))
     .slice().sort((x, y) => String(x.name).localeCompare(String(y.name)) * (desc ? -1 : 1));
   const open = (c) => { window.location.hash = `#/company/${encodeURIComponent(c.id)}`; };
 
@@ -802,7 +802,9 @@ function CompanyListScreen({ companies, onCreated }) {
                         waitingBadge(c.waitingForApproval))),
                     h("td", null, h(StatusBadge, { status: c.status })),
                     h("td", null, h(SetupBadge, { company: c })),
-                    h("td", null, c.planTier || h("span", { className: "muted" }, "Not set")),
+                    // Dec 2 (release-dec2): the pricing plan in effect today
+                    // (hq_company_plans), not the old plan tier.
+                    h("td", null, c.hasPlan ? c.plan : h("span", { className: "pill pill--paused" }, "No plan")),
                     h("td", { className: "rowChevron" }, h(Icon, { name: "chevron", size: 16 })))))))));
 }
 
